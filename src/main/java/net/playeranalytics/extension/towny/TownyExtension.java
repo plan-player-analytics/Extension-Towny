@@ -25,10 +25,8 @@ package net.playeranalytics.extension.towny;
 import com.djrapitops.plan.extension.DataExtension;
 import com.djrapitops.plan.extension.Group;
 import com.djrapitops.plan.extension.NotReadyException;
-import com.djrapitops.plan.extension.annotation.GroupProvider;
-import com.djrapitops.plan.extension.annotation.NumberProvider;
-import com.djrapitops.plan.extension.annotation.PluginInfo;
-import com.djrapitops.plan.extension.annotation.StringProvider;
+import com.djrapitops.plan.extension.annotation.*;
+import com.djrapitops.plan.extension.graph.*;
 import com.djrapitops.plan.extension.icon.Color;
 import com.djrapitops.plan.extension.icon.Family;
 import com.djrapitops.plan.settings.SettingsService;
@@ -40,6 +38,7 @@ import com.palmergames.bukkit.towny.object.Nation;
 import com.palmergames.bukkit.towny.object.Resident;
 import com.palmergames.bukkit.towny.object.Town;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
@@ -117,6 +116,78 @@ public class TownyExtension implements DataExtension {
         return getHomeBlock(townName);
     }
 
+    @NumberProvider(
+            text = "Residents",
+            description = "Number of residents in the town",
+            priority = 85,
+            iconName = "users",
+            iconColor = Color.BROWN
+    )
+    public long townResidents(Group townName) {
+        return getTown(townName).getResidents().size();
+    }
+
+    @NumberProvider(
+            text = "Claimed Town Blocks",
+            description = "Number of town blocks claimed by the town",
+            priority = 80,
+            iconName = "map",
+            iconColor = Color.BROWN
+    )
+    public long townBlocks(Group townName) {
+        return getTown(townName).getNumTownBlocks();
+    }
+
+    @BooleanProvider(
+            text = "Open",
+            description = "Whether players can join the town without an invite",
+            priority = 75
+    )
+    public boolean townIsOpen(Group townName) {
+        return getTown(townName).isOpen();
+    }
+
+    @BooleanProvider(
+            text = "Public",
+            description = "Whether the town has a public spawn",
+            priority = 70
+    )
+    public boolean townIsPublic(Group townName) {
+        return getTown(townName).isPublic();
+    }
+
+    @GraphProvider(
+            displayName = "Town Residents and Blocks",
+            priority = 110,
+            iconName = "university",
+            iconColor = Color.BROWN,
+            sampleInterval = 20
+    )
+    public GroupGraphDataSource townResidentsAndBlocksGraph() {
+        return new GroupGraphDataSource() {
+            @Override
+            public Optional<DataPoint> getPoint(long currentTimestamp, String groupName) {
+                Town town = getTownByName(groupName);
+                if (town == null) {
+                    return Optional.empty();
+                }
+                return Optional.of(new DataPoint(
+                        currentTimestamp,
+                        town.getResidents().size(),
+                        town.getNumTownBlocks()
+                ));
+            }
+
+            @Override
+            public List<SeriesMetadata> getSeriesMetadata() {
+                return Arrays.asList(
+                        new SeriesMetadata("Residents", "residents", GraphFormatType.INTEGER, GraphColors.BROWN),
+                        new SeriesMetadata("Claimed Town Blocks", "blocks", GraphFormatType.INTEGER, GraphColors.LIGHT_BLUE)
+                );
+            }
+        };
+    }
+
     private String getHomeBlock(Group townName) {
         try {
             Coord coord = getTown(townName).getHomeBlock().getCoord();
@@ -129,6 +200,14 @@ public class TownyExtension implements DataExtension {
     private Town getTown(Group townName) {
         try {
             return TownyAPI.getInstance().getTown(townName.getGroupName());
+        } catch (RuntimeException e) {
+            throw new NotReadyException();
+        }
+    }
+
+    private Town getTownByName(String townName) {
+        try {
+            return TownyAPI.getInstance().getTown(townName);
         } catch (RuntimeException e) {
             throw new NotReadyException();
         }
